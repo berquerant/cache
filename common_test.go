@@ -88,10 +88,12 @@ type randomTestRunner struct {
 	newCache           func(cache.Source[int, int]) (cache.Cache[int, int], error)
 }
 
-func (r *randomTestRunner) rand() int { return r.minValue + rand.Int()%(r.maxValue+1) }
+func (r *randomTestRunner) rand(rng *rand.Rand) int {
+	return r.minValue + rng.Intn(r.maxValue-r.minValue+1)
+}
 
 func (r *randomTestRunner) test(t *testing.T) {
-	rand.Seed(42)
+	rng := rand.New(rand.NewSource(42))
 
 	t.Run("serial", func(t *testing.T) {
 		c, err := r.newCache(func(v int) (int, error) { return v, nil }) // identity
@@ -100,7 +102,7 @@ func (r *randomTestRunner) test(t *testing.T) {
 		}
 
 		for range r.n {
-			val := r.rand()
+			val := r.rand(rng)
 			got, err := c.Get(val)
 			if err != nil {
 				t.Errorf("err %v, val %d", err, val)
@@ -119,6 +121,12 @@ func (r *randomTestRunner) test(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		type statReporter interface {
+			Hit() int
+			Miss() int
+			Size() int
+		}
+
 		var (
 			eg     errgroup.Group
 			valC   = make(chan int, 100)
@@ -131,6 +139,14 @@ func (r *randomTestRunner) test(t *testing.T) {
 					if got != val {
 						return fmt.Errorf("got %d, val %d", got, val)
 					}
+					if s, ok := c.(fmt.Stringer); ok {
+						_ = s.String()
+					}
+					if sr, ok := c.(statReporter); ok {
+						_ = sr.Hit()
+						_ = sr.Miss()
+						_ = sr.Size()
+					}
 				}
 				return nil
 			}
@@ -139,7 +155,7 @@ func (r *randomTestRunner) test(t *testing.T) {
 			eg.Go(worker)
 		}
 		for range r.n {
-			valC <- r.rand()
+			valC <- r.rand(rng)
 		}
 		close(valC)
 		if err := eg.Wait(); err != nil {

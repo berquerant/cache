@@ -11,8 +11,9 @@ type Single[K comparable, V any] struct {
 	Stat
 	source Source[K, V]
 
-	key   K
-	value V
+	key      K
+	value    V
+	hasValue bool
 }
 
 // NewSingle returns a new Single cache.
@@ -30,23 +31,26 @@ func (s *Single[K, V]) Get(key K) (V, error) {
 	s.Lock()
 	defer s.Unlock()
 
-	if key == s.key {
-		s.hit++
+	if s.hasValue && key == s.key {
+		s.incHit()
 		return s.value, nil
 	}
-	s.miss++
+	s.incMiss()
 
 	value, err := s.source(key)
 	if err != nil {
 		var v V
 		return v, err
 	}
-	s.size = 1
+	s.setSize(1)
 	s.key = key
 	s.value = value
+	s.hasValue = true
 	return value, nil
 }
 
 func (s *Single[K, V]) String() string {
+	s.RLock()
+	defer s.RUnlock()
 	return fmt.Sprintf("%v %v", s.key, s.value)
 }

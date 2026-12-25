@@ -7,6 +7,15 @@ import (
 )
 
 func TestInfinity(t *testing.T) {
+	t.Run("nil source", func(t *testing.T) {
+		defer func() {
+			if r := recover(); r != cache.ErrNoSource {
+				t.Fatalf("want panic %v, got %v", cache.ErrNoSource, r)
+			}
+		}()
+		cache.NewInfinity[int, int](nil)
+	})
+
 	t.Run("scenario", func(t *testing.T) {
 		runner := &testRunner[int, string]{
 			source: &testStringIntSource{},
@@ -68,7 +77,7 @@ func TestInfinity(t *testing.T) {
 			minValue: 0,
 			maxValue: 10,
 			newCache: func(f cache.Source[int, int]) (cache.Cache[int, int], error) {
-				return cache.NewFIFO(5, f)
+				return cache.NewInfinity(f), nil
 			},
 		}
 

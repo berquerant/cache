@@ -1,6 +1,9 @@
 package cache
 
-import "sync"
+import (
+	"fmt"
+	"sync"
+)
 
 // Infinity is an unlimited cache.
 type Infinity[K comparable, V any] struct {
@@ -10,7 +13,12 @@ type Infinity[K comparable, V any] struct {
 	source Source[K, V]
 }
 
+// NewInfinity returns a new unlimited cache.
+// It panics with ErrNoSource if source is nil.
 func NewInfinity[K comparable, V any](source Source[K, V]) *Infinity[K, V] {
+	if source == nil {
+		panic(ErrNoSource)
+	}
 	return &Infinity[K, V]{
 		db:     make(map[K]V),
 		source: source,
@@ -22,10 +30,10 @@ func (f *Infinity[K, V]) Get(key K) (V, error) {
 	defer f.Unlock()
 
 	if v, ok := f.db[key]; ok {
-		f.hit++
+		f.incHit()
 		return v, nil
 	}
-	f.miss++
+	f.incMiss()
 
 	value, err := f.source(key)
 	if err != nil {
@@ -33,7 +41,13 @@ func (f *Infinity[K, V]) Get(key K) (V, error) {
 		return v, err
 	}
 
-	f.size++
+	f.incSize()
 	f.db[key] = value
 	return value, nil
+}
+
+func (f *Infinity[K, V]) String() string {
+	f.Lock()
+	defer f.Unlock()
+	return fmt.Sprintf("db %v", f.db)
 }

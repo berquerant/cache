@@ -40,10 +40,10 @@ func (f *FIFO[K, V]) Get(key K) (V, error) {
 	defer f.Unlock()
 
 	if cell, found := f.db[key]; found {
-		f.hit++
+		f.incHit()
 		return cell.value, nil
 	}
-	f.miss++
+	f.incMiss()
 
 	value, err := f.source(key)
 	if err != nil {
@@ -54,7 +54,7 @@ func (f *FIFO[K, V]) Get(key K) (V, error) {
 	if oldValue := f.cells[f.getHead()]; oldValue != nil {
 		delete(f.db, oldValue.key)
 	} else {
-		f.size++
+		f.incSize()
 	}
 
 	cell := &fifoCell[K, V]{

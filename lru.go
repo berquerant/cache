@@ -6,7 +6,7 @@ import (
 	"sync"
 )
 
-// LRU implements a Least-Recentry-Uses cache.
+// LRU implements a Least-Recently-Used cache.
 type LRU[K comparable, V any] struct {
 	sync.RWMutex
 	Stat
@@ -49,12 +49,12 @@ func (lru *LRU[K, V]) removeTailWithoutLock() {
 	case lru.head == nil: // len == 0
 		return
 	case lru.head == lru.tail: // len == 1
-		lru.size--
+		lru.decSize()
 		delete(lru.db, lru.tail.key)
 		lru.head = nil
 		lru.tail = nil
 	default:
-		lru.size--
+		lru.decSize()
 		delete(lru.db, lru.tail.key)
 		lru.tail = lru.tail.prev
 		lru.tail.next = nil
@@ -63,7 +63,7 @@ func (lru *LRU[K, V]) removeTailWithoutLock() {
 
 // Insert a new element to head.
 func (lru *LRU[K, V]) insertToHeadWithoutLock(key K, value V) {
-	lru.size++
+	lru.incSize()
 	entry := &lruEntry[K, V]{
 		key:   key,
 		value: value,
@@ -86,22 +86,21 @@ func (lru *LRU[K, V]) moveToHeadWithoutLock(entry *lruEntry[K, V]) {
 	switch {
 	case entry == nil || lru.head == nil || lru.head == lru.tail || lru.head == entry:
 		// len == 0, 1 or already head
+		return
 	case lru.tail == entry:
-		// move tail to head
-		lru.removeTailWithoutLock()
-		lru.insertToHeadWithoutLock(entry.key, entry.value)
+		lru.tail = entry.prev
+		lru.tail.next = nil
 	default:
 		// prev => entry => next
 		// into
 		// prev => next
-		prev := entry.prev
-		next := entry.next
-		prev.next = next
-		next.prev = prev
-		lru.size--
-		delete(lru.db, entry.key)
-		lru.insertToHeadWithoutLock(entry.key, entry.value)
+		entry.prev.next = entry.next
+		entry.next.prev = entry.prev
 	}
+	entry.prev = nil
+	entry.next = lru.head
+	lru.head.prev = entry
+	lru.head = entry
 }
 
 func (lru *LRU[K, V]) Get(key K) (V, error) {
@@ -109,12 +108,12 @@ func (lru *LRU[K, V]) Get(key K) (V, error) {
 	defer lru.Unlock()
 
 	if entry, found := lru.db[key]; found {
-		lru.hit++
-		// move to head because entry is accssed right now
+		lru.incHit()
+		// move to head because entry is accessed right now
 		lru.moveToHeadWithoutLock(entry)
 		return entry.value, nil
 	}
-	lru.miss++
+	lru.incMiss()
 
 	value, err := lru.source(key)
 	if err != nil {
@@ -123,7 +122,7 @@ func (lru *LRU[K, V]) Get(key K) (V, error) {
 	}
 
 	lru.insertToHeadWithoutLock(key, value)
-	if lru.size > lru.maxSize {
+	if lru.Size() > lru.maxSize {
 		lru.removeTailWithoutLock()
 	}
 	return value, nil

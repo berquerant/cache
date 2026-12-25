@@ -42,6 +42,38 @@ func TestSingle(t *testing.T) {
 
 	t.Run("scenario", runner.test)
 
+	t.Run("zero value key", func(t *testing.T) {
+		src := &testStringIntSource{}
+		c, err := cache.NewSingle(src.Call)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		got, err := c.Get(0)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got != "0" {
+			t.Errorf("want %q, got %q", "0", got)
+		}
+		equalSlice(t, []int{0}, src.GetArgs(), "args after first Get(0)")
+		if c.Hit() != 0 || c.Miss() != 1 || c.Size() != 1 {
+			t.Errorf("unexpected stat after first Get(0): hit=%d miss=%d size=%d", c.Hit(), c.Miss(), c.Size())
+		}
+
+		got, err = c.Get(0)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got != "0" {
+			t.Errorf("want %q, got %q", "0", got)
+		}
+		equalSlice(t, []int{0}, src.GetArgs(), "args after second Get(0)")
+		if c.Hit() != 1 || c.Miss() != 1 || c.Size() != 1 {
+			t.Errorf("unexpected stat after second Get(0): hit=%d miss=%d size=%d", c.Hit(), c.Miss(), c.Size())
+		}
+	})
+
 	randomRunner := &randomTestRunner{
 		n:        256,
 		minValue: 0,
